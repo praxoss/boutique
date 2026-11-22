@@ -1099,6 +1099,57 @@
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 
+  /* Sondage d'idees d'articles : carte en bas a droite (ordinateur), bandeau
+     compact en bas (telephone) ; sous les tiroirs et le voile (z-index 40). */
+  .survey{
+    position:fixed;right:20px;bottom:20px;z-index:35;width:340px;max-width:calc(100vw - 24px);
+    max-height:calc(100vh - 40px);overflow-y:auto;
+    background:var(--bg);border:1px solid var(--line);border-radius:10px;
+    box-shadow:0 14px 40px rgba(11,31,61,.18);padding:18px 18px 16px;
+  }
+  .survey[hidden]{display:none;}
+  .survey-close{position:absolute;top:8px;right:8px;width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;color:var(--sub);}
+  .survey-close svg{width:16px;height:16px;}
+  .survey-kicker{margin:0 0 4px;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--red);font-weight:700;}
+  .survey-title{margin:0 28px 12px 0;font-size:15px;font-weight:700;line-height:1.35;color:var(--navy);}
+  .survey-hint{margin:-6px 0 12px;font-size:12.5px;color:var(--sub);line-height:1.5;}
+  .survey-btn{width:100%;padding:11px 14px;border:0;border-radius:6px;background:var(--navy);color:#fff;font:inherit;font-size:13px;font-weight:700;letter-spacing:.04em;cursor:pointer;}
+  .survey-btn:disabled{opacity:.4;cursor:default;}
+  .survey-ideas{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;}
+  .survey-idea{display:flex;align-items:center;gap:12px;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font:inherit;font-size:14px;color:var(--ink);text-align:left;cursor:pointer;transition:border-color .15s ease,background .15s ease,transform .12s ease;}
+  .survey-idea:active{transform:scale(.98);}
+  .survey-idea svg{width:28px;height:28px;flex-shrink:0;color:var(--navy);}
+  .survey-idea .survey-check{margin-left:auto;width:18px;height:18px;border:1.5px solid var(--line);border-radius:4px;flex-shrink:0;position:relative;}
+  .survey-idea[aria-pressed="true"]{border-color:var(--navy);background:rgba(11,31,61,.05);}
+  .survey-idea[aria-pressed="true"] .survey-check{background:var(--navy);border-color:var(--navy);}
+  .survey-idea[aria-pressed="true"] .survey-check::after{content:"";position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);}
+  .survey-other{display:block;margin-bottom:14px;font-size:12.5px;color:var(--sub);}
+  .survey-other span{display:block;margin-bottom:6px;}
+  .survey-other input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);}
+  .survey-other input:focus{outline:none;border-color:var(--navy);}
+  .survey-merci{display:flex;gap:14px;align-items:flex-start;}
+  .survey-merci-icon{width:36px;height:36px;flex-shrink:0;border-radius:50%;background:var(--navy);display:flex;align-items:center;justify-content:center;}
+  .survey-merci-icon svg{width:18px;height:18px;}
+  .survey-merci .survey-title{margin:0 0 4px;}
+  .survey-merci .survey-hint{margin:0;}
+  @media (max-width:640px){
+    .survey{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:auto;padding:14px 14px 12px;max-height:72vh;}
+    .survey-idea{min-height:46px;font-size:15px;}
+    .survey-btn{min-height:46px;font-size:14px;}
+  }
+  /* encart reduit : pastille qui le rouvre */
+  .survey-pill{
+    position:fixed;right:20px;bottom:20px;z-index:35;display:flex;align-items:center;gap:10px;
+    padding:11px 16px;border:0;border-radius:999px;background:var(--navy);color:#fff;cursor:pointer;
+    font:inherit;font-size:13px;font-weight:700;box-shadow:0 10px 28px rgba(11,31,61,.25);
+  }
+  .survey-pill[hidden]{display:none;}
+  .survey-pill svg{width:16px;height:16px;}
+  .survey-pill-dot{width:8px;height:8px;border-radius:50%;background:var(--red-on-navy);}
+  @media (max-width:640px){ .survey-pill{right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));min-height:44px;} }
+  /* au-dessus de la barre « Filtrer et trier » quand elle est la */
+  @media (max-width:860px){ .filter-bar:not(.hide) ~ .survey,.filter-bar:not(.hide) ~ .survey-pill{bottom:calc(76px + env(safe-area-inset-bottom,0px));} }
+
   /* Animations (vendor/motion.js, voir app.js « animations ») */
   /* appui : les boutons de choix s'enfoncent un peu sous le doigt */
   .chip,.quick-size,.quick-color,.color-thumb,.swatch,.cart-qty button{transition:transform .12s ease;}
@@ -1287,10 +1338,39 @@
   </div>
 </div>
 
+<aside class="survey" id="survey" role="dialog" aria-modal="false" aria-labelledby="surveyTitle" hidden>
+  <button type="button" class="survey-close" id="surveyClose" aria-label="Réduire le sondage" title="Réduire">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+  <form class="survey-step" data-step="vote" id="surveyForm">
+    <p class="survey-kicker">Sondage</p>
+    <p class="survey-title" id="surveyTitle"></p>
+    <p class="survey-hint">Coche autant d'idées que tu veux.</p>
+    <div class="survey-ideas" id="surveyIdeas"></div>
+    <label class="survey-other"><span>Une autre idée ?</span>
+      <input type="text" id="surveyOther" maxlength="200" placeholder="Ex. un bob, un tablier de barbecue…" autocomplete="off">
+    </label>
+    <button type="submit" class="survey-btn" id="surveySend" disabled>Envoyer</button>
+  </form>
+  <div class="survey-step survey-merci" data-step="merci" hidden>
+    <span class="survey-merci-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6"><polyline points="5 12 10 17 19 7"/></svg></span>
+    <div>
+      <p class="survey-title" role="status">Merci, c'est noté !</p>
+      <p class="survey-hint">On compte les votes avant la prochaine commande groupée.</p>
+    </div>
+  </div>
+</aside>
+
+<button type="button" class="survey-pill" id="surveyPill" aria-controls="survey" aria-expanded="false" hidden>
+  <span class="survey-pill-dot" aria-hidden="true"></span>
+  <span>Sondage · Donne ton avis</span>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 15 12 9 18 15"/></svg>
+</button>
+
 <div class="toast" id="toast"></div>
 
 <script src="vendor/motion.js?v=14.4.0"></script>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 
 </body>
 </html>

@@ -219,6 +219,18 @@
   .text-default{background:none;border:0;padding:0;font:inherit;font-size:12px;color:var(--sub);text-decoration:underline;cursor:pointer;}
   .text-default:hover{color:var(--navy);}
   .text-where{font-size:11.5px;color:var(--sub);margin:4px 0 0;}
+  .sv-switch{display:flex !important;align-items:center;gap:8px;color:var(--ink) !important;font-size:14px !important;margin:6px 0 4px !important;}
+  .sv-row{display:grid;grid-template-columns:minmax(0,1fr) 200px auto;gap:8px;align-items:center;margin-bottom:8px;}
+  .sv-row input,.sv-row select{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);font:inherit;font-size:14px;background:var(--bg);}
+  .sv-row-tools{display:flex;gap:4px;}
+  .sv-row-tools button{width:34px;height:34px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:14px;color:var(--ink);}
+  .sv-res{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) 70px;gap:12px;align-items:center;margin:8px 0;font-size:14px;}
+  .sv-bar{height:10px;background:var(--surface,#F4F3F1);border-radius:5px;overflow:hidden;}
+  .sv-bar span{display:block;height:100%;background:var(--navy);border-radius:5px;}
+  .sv-res b{font-variant-numeric:tabular-nums;text-align:right;}
+  .sv-other{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;}
+  .sv-other small{color:var(--sub);margin-right:8px;}
+  @media (max-width:640px){ .sv-row{grid-template-columns:1fr;} .sv-res{grid-template-columns:1fr 60px;} .sv-res .sv-bar{grid-column:1/-1;} }
   .guide-row{border-top:1px solid var(--line);padding-top:16px;margin-top:16px;}
   .guide-row:first-child{border-top:0;padding-top:0;margin-top:0;}
   .guide-row textarea.guide-table{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;white-space:pre;overflow-x:auto;}
@@ -567,6 +579,7 @@
       <button class="bo-tab" data-tab="categories" aria-selected="false" role="tab">Catégories &amp; menu</button>
       <button class="bo-tab" data-tab="accueil" aria-selected="false" role="tab">Page d'accueil</button>
       <button class="bo-tab" data-tab="textes" aria-selected="false" role="tab">Infos produits &amp; commandes</button>
+      <button class="bo-tab" data-tab="sondage" aria-selected="false" role="tab">Sondage</button>
     </div>
 
     <section id="tab-catalogue">
@@ -679,6 +692,39 @@
           <button class="btn-ghost" id="homeReset">Revenir aux valeurs par defaut</button>
         </div>
         <p class="home-hint" id="homeSaved"></p>
+      </div>
+    </section>
+
+    <section id="tab-sondage" hidden>
+      <div class="home-admin">
+        <div class="home-card">
+          <h2>Sondage « idées d'articles »</h2>
+          <p class="home-hint">Il apparaît en bas de la boutique, environ 1 s après l'affichage de la page d'accueil. Le visiteur peut le réduire en pastille ; une fois qu'il a répondu, il ne le revoit plus. Réponses anonymes.</p>
+          <label class="sv-switch"><input type="checkbox" id="sv-active"> <b>Sondage actif</b> (affiché dans la boutique)</label>
+          <label for="sv-question">Question</label>
+          <input type="text" id="sv-question" maxlength="120">
+          <label>Idées proposées</label>
+          <div id="svIdeas"></div>
+          <button type="button" class="btn-ghost" id="svAdd" style="margin-top:10px">+ Ajouter une idée</button>
+          <p class="home-hint" style="margin-top:12px">Le pictogramme vient de la bibliothèque (onglet Catégories &amp; menu).</p>
+        </div>
+        <div class="home-actions">
+          <button class="btn-navy" id="svSave">Enregistrer le sondage</button>
+          <button class="btn-ghost" id="svNew">Nouveau sondage (remettre les votes à zéro)</button>
+        </div>
+        <p class="home-hint" id="svSaved"></p>
+
+        <div class="home-card">
+          <h2>Résultats</h2>
+          <p class="home-hint" id="svSummary">Chargement…</p>
+          <div id="svResults"></div>
+          <h2 style="margin-top:22px">Autres idées proposées</h2>
+          <div id="svOthers"></div>
+          <div class="home-actions" style="margin-top:14px">
+            <button class="btn-ghost" id="svCsv">Exporter les réponses (CSV)</button>
+            <button class="btn-ghost" id="svReload">Actualiser</button>
+          </div>
+        </div>
       </div>
     </section>
 

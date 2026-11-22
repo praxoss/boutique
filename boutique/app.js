@@ -2085,6 +2085,7 @@
     fxReveal(home.querySelectorAll(".home-head, .home-product, .cat-tile, .duo-block, .trust-item"), { gap:0.06, rise:16 });
     fxReveal(home.querySelectorAll(".rail .card, .home-rail .card"), { gap:0.04 });
     fxHeroParallax(home.querySelector(".hero"));
+    maybeShowSurvey();
   }
 
   /* Visuel du hero : il defile un peu moins vite que la page (ordinateur
@@ -2363,6 +2364,122 @@
     if(!searchPanel.hidden && !searchPanel.contains(e.target) && !searchBtn.contains(e.target)) closeSearch();
   });
 
+  /* ---------------- sondage d'idees d'articles ----------------
+     Defini dans le backoffice (catalogue.survey). L'encart arrive ~1 s apres
+     l'affichage de l'accueil. Le visiteur peut le reduire en pastille (elle
+     le suit sur toutes les pages et aux visites suivantes) ; une fois qu'il a
+     repondu, plus rien. Le navigateur s'en souvient (localStorage, pas de
+     cookie) : "" jamais vu, "reduit", "repondu". */
+  var SURVEY = null, surveyTimer = null, surveyShown = false;
+  var surveyEl = document.getElementById("survey"), surveyPill = document.getElementById("surveyPill");
+  function surveyKey(){ return "implacables-sondage-" + SURVEY.id; }
+  function surveyState(){ try { return localStorage.getItem(surveyKey()) || ""; } catch(e){ return "repondu"; } }
+  function surveyDone(){ return surveyState() === "repondu"; }
+  function surveyRemember(v){ try { localStorage.setItem(surveyKey(), v); } catch(e){} }
+  // pastille : sur toutes les pages tant que le sondage est reduit et sans reponse
+  function syncSurveyPill(){
+    var show = surveyUsable() && surveyState() === "reduit" && surveyEl.hidden;
+    if(show && surveyPill.hidden){
+      surveyPill.hidden = false;
+      if(fxOn()) FX.animate(surveyPill, { opacity:[0, 1], y:[16, 0] }, { duration:0.35, ease:EASE_OUT }).then(function(){ fxClear(surveyPill); });
+    } else if(!show) surveyPill.hidden = true;
+  }
+  function surveyUsable(){
+    return !!(SURVEY && SURVEY.active && SURVEY.id && Array.isArray(SURVEY.ideas) && SURVEY.ideas.length);
+  }
+  function maybeShowSurvey(){
+    clearTimeout(surveyTimer);
+    if(surveyShown || !surveyUsable() || surveyState()) return;   // deja reduit ou repondu : la pastille suffit
+    surveyTimer = setTimeout(function(){
+      var h = location.hash || "#/";
+      if(h === "#/" || h === "#") showSurvey();   // toujours sur l'accueil
+    }, 1000);
+  }
+  function surveySelected(){
+    return Array.prototype.filter.call(surveyEl.querySelectorAll(".survey-idea"), function(b){ return b.getAttribute("aria-pressed") === "true"; })
+      .map(function(b){ return b.getAttribute("data-idea"); });
+  }
+  function surveyRefreshSend(){
+    document.getElementById("surveySend").disabled = !surveySelected().length && !document.getElementById("surveyOther").value.trim();
+  }
+  function showSurvey(){
+    surveyShown = true;
+    surveyPill.hidden = true;
+    surveyPill.setAttribute("aria-expanded", "true");
+    if(surveyEl.getAttribute("data-for") === SURVEY.id){ openSurveyCard(); return; }   // rouvert : on garde les cases cochees
+    surveyEl.setAttribute("data-for", SURVEY.id);
+    document.getElementById("surveyTitle").textContent = SURVEY.question || "Aide-nous à choisir les prochains articles des Implacs";
+    document.getElementById("surveyIdeas").innerHTML = SURVEY.ideas.map(function(it){
+      var icon = safeId(it.icon);
+      return '<button type="button" class="survey-idea" aria-pressed="false" data-idea="'+esc(it.id)+'">' +
+               (icon ? '<svg aria-hidden="true"><use href="#'+icon+'"/></svg>' : '') +
+               '<span>'+esc(it.label)+'</span><span class="survey-check" aria-hidden="true"></span>' +
+             '</button>';
+    }).join("");
+    document.getElementById("surveyOther").value = "";
+    surveyEl.querySelector('[data-step="vote"]').hidden = false;
+    surveyEl.querySelector('[data-step="merci"]').hidden = true;
+    surveyRefreshSend();
+    openSurveyCard(true);
+  }
+  function openSurveyCard(first){
+    surveyEl.hidden = false;
+    surveyEl.classList.add("open");
+    if(fxOn()){
+      FX.animate(surveyEl, { opacity:[0, 1], y:[40, 0] }, { duration:0.45, ease:EASE_OUT }).then(function(){ fxClear(surveyEl); });
+      if(first) fxReveal(surveyEl.querySelectorAll(".survey-idea"), { gap:0.04, rise:6 });
+    }
+    if(!first){ var f = surveyEl.querySelector(".survey-idea, #surveyOther"); if(f) f.focus({ preventScroll:true }); }
+  }
+  /* state : "reduit" (la pastille prend le relais), "repondu" (tout disparait) */
+  function closeSurvey(state){
+    clearTimeout(surveyTimer);
+    if(state) surveyRemember(state);
+    surveyPill.setAttribute("aria-expanded", "false");
+    if(surveyEl.hidden){ syncSurveyPill(); return; }
+    surveyEl.classList.remove("open");
+    var done = function(){ surveyEl.hidden = true; fxClear(surveyEl); syncSurveyPill(); if(state === "reduit" && !surveyPill.hidden) surveyPill.focus({ preventScroll:true }); };
+    if(fxOn()) FX.animate(surveyEl, { opacity:0, y:30 }, { duration:0.22, ease:"easeIn" }).then(done, done);
+    else done();
+  }
+  document.getElementById("surveyClose").addEventListener("click", function(){ closeSurvey("reduit"); });
+  surveyPill.addEventListener("click", function(){ if(surveyUsable()) showSurvey(); });
+  document.getElementById("surveyIdeas").addEventListener("click", function(e){
+    var b = e.target.closest(".survey-idea");
+    if(!b) return;
+    b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    surveyRefreshSend();
+  });
+  document.getElementById("surveyOther").addEventListener("input", surveyRefreshSend);
+  document.getElementById("surveyForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var ideas = surveySelected(), autre = document.getElementById("surveyOther").value.trim();
+    if(!ideas.length && !autre) return;
+    var btn = document.getElementById("surveySend");
+    btn.disabled = true; btn.textContent = "Un instant…";
+    fetch("/api/sondage", {
+      method:"POST", headers:{ "Content-Type":"application/json" },
+      body:JSON.stringify({ sondage:SURVEY.id, idees:ideas, autre:autre })
+    })
+      .then(function(r){ return r.json().catch(function(){ return { ok:false }; }); })
+      .then(function(res){
+        btn.textContent = "Envoyer";
+        if(!res.ok){
+          if(/termine/i.test(res.erreur || "")){ closeSurvey("repondu"); toast("Ce sondage est terminé, merci !"); return; }
+          throw new Error(res.erreur || "Envoi impossible, réessaie dans un instant");
+        }
+        surveyRemember("repondu");
+        surveyEl.querySelector('[data-step="vote"]').hidden = true;
+        var merci = surveyEl.querySelector('[data-step="merci"]');
+        merci.hidden = false;
+        if(fxOn()) FX.animate(merci, { opacity:[0, 1], y:[8, 0] }, { duration:0.3, ease:EASE_OUT }).then(function(){ fxClear(merci); });
+        setTimeout(function(){ closeSurvey("repondu"); }, 3200);
+      })
+      .catch(function(err){ btn.disabled = false; btn.textContent = "Envoyer"; toast(err.message); });
+  });
+  // sur telephone, on le reduit aussi en le faisant glisser vers le bas
+  swipeToClose(surveyEl, "y", 1, function(){ closeSurvey(surveyDone() ? "" : "reduit"); });
+
   /* ---------------- router ---------------- */
   function route(){
     var hash = location.hash || "#/";
@@ -2390,6 +2507,8 @@
     closeOverlays();
     closeSearch();
     closeSizeGuide();
+    clearTimeout(surveyTimer);
+    if(SURVEY) syncSurveyPill();
     // la barre de filtres n'a de sens que sur la grille
     filterBar.classList.toggle("hide", !isShop);
     document.querySelector("main").classList.toggle("home-mode", !m && !isShop);
@@ -2466,6 +2585,7 @@
       if(Array.isArray(data.icons)) installIcons(data.icons, "");
       if(data.texts && typeof data.texts === "object") TEXTS = data.texts;
       if(Array.isArray(data.sizeGuides)) GUIDES = data.sizeGuides;
+      if(data.survey && typeof data.survey === "object") SURVEY = data.survey;
       applyTexts();
     })
     .catch(function(){ /* catalogue injoignable : liste de secours */ })

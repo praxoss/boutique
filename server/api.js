@@ -7,10 +7,12 @@
 //   POST /api/stripe-webhook    Stripe confirme (ou non) le paiement
 //   POST /api/precommande       article en precommande : e-mail a prevenir
 //                               (pas de paiement)
+//   POST /api/sondage           reponse anonyme au sondage d'idees d'articles
 // Backoffice (nginx exige l'identifiant avant de transmettre) :
 //   POST /api/publier           catalogue exporte par le backoffice
 //   GET  /api/commandes         commandes enregistrees
 //   GET  /api/precommandes      e-mails laisses sur les articles en precommande
+//   GET  /api/sondages          reponses au sondage (tous sondages confondus)
 //   POST /api/sheet-sync        renvoie toutes les commandes au Google Sheet
 //   GET  /api/sante
 //
@@ -40,6 +42,7 @@ const SITE = process.env.BOUTIQUE_URL || "https://boutique.implacables.fr";
 const SCRIPT = path.join(__dirname, "..", "scripts", "integrer-catalogue.py");
 const ORDERS = path.join(DATA, "commandes.json");
 const PREORDERS = path.join(DATA, "precommandes.json");
+const SURVEYS = path.join(DATA, "sondage.json");
 const STRIPE_KEY = process.env.STRIPE_SECRET_KEY || "";
 const STRIPE_WHSEC = process.env.STRIPE_WEBHOOK_SECRET || "";
 const SHEETS_URL = process.env.SHEETS_URL || "";
@@ -343,13 +346,39 @@ function createPreorder(body, res){
   send(res, 200, { ok:true, dejaInscrit:!!same });
 }
 
+/* ---------------- sondage ----------------
+   Reponses anonymes (ni nom ni e-mail) au sondage defini dans le catalogue
+   (catalogue.survey : { id, active, question, ideas:[{ id, label, icon }] }).
+   On garde les reponses de tous les sondages : le backoffice filtre par id. */
+function loadSurveys(){
+  try { return JSON.parse(fs.readFileSync(SURVEYS, "utf8")); } catch(e){ return []; }
+}
+function createSurveyAnswer(body, res){
+  let req;
+  try { req = JSON.parse(body); } catch(e){ return send(res, 400, { ok:false, erreur:"Requete invalide" }); }
+  let cat;
+  try { cat = JSON.parse(fs.readFileSync(path.join(DATA, "catalogue.json"), "utf8")); } catch(e){ return send(res, 500, { ok:false, erreur:"Catalogue indisponible" }); }
+  const sv = cat.survey;
+  if(!sv || !sv.active || !sv.id || sv.id !== req.sondage) return send(res, 400, { ok:false, erreur:"Ce sondage est termine" });
+  const known = (sv.ideas || []).map(i => i.id);
+  const ideas = Array.isArray(req.idees) ? req.idees.filter((x, i, a) => known.indexOf(x) !== -1 && a.indexOf(x) === i) : [];
+  const autre = clean(req.autre, 200).replace(/[\u0000-\u001f]+/g, " ");
+  if(!ideas.length && !autre) return send(res, 400, { ok:false, erreur:"Choisis une idee ou propose la tienne" });
+  const list = loadSurveys();
+  if(list.length >= 20000) return send(res, 503, { ok:false, erreur:"Sondage complet, merci !" });
+  list.push({ date:new Date().toISOString(), sondage:sv.id, idees:ideas, autre:autre });
+  writeJsonAtomic(SURVEYS, list, PRIVATE);
+  console.log("sondage", sv.id, ideas.join(",") || "-", autre ? "(+ idee libre)" : "");
+  send(res, 200, { ok:true });
+}
+
 /* ---------------- routage ---------------- */
 http.createServer((req, res) => {
   const user = req.headers["x-remote-user"] || "";
   const url = req.url.split("?")[0];
   // Routes d'administration : nginx les protege par mot de passe et transmet
   // l'identifiant. Sans lui, on refuse aussi ici (si nginx etait mal regle).
-  const PUBLIC = { "/api/commande":1, "/api/precommande":1, "/api/stripe-webhook":1 };
+  const PUBLIC = { "/api/commande":1, "/api/precommande":1, "/api/stripe-webhook":1, "/api/sondage":1 };
   if(!PUBLIC[url] && !user) return send(res, 401, { ok:false, erreur:"Identification requise" });
   // Le navigateur joint tout seul le mot de passe du backoffice, y compris a
   // une requete partie d'un autre site (CSRF) : une ecriture d'administration
@@ -370,6 +399,9 @@ http.createServer((req, res) => {
   if(req.method === "GET" && url === "/api/precommandes"){
     return send(res, 200, { ok:true, precommandes:loadPreorders() });
   }
+  if(req.method === "GET" && url === "/api/sondages"){
+    return send(res, 200, { ok:true, reponses:loadSurveys() });
+  }
   if(req.method === "POST" && url === "/api/sheet-sync"){
     return pushToSheet(loadOrders()).then(r => send(res, r.ok ? 200 : 502, r));
   }
@@ -386,6 +418,10 @@ http.createServer((req, res) => {
   if(url === "/api/precommande"){
     return readBody(req, MAX_SMALL, b => b ? createPreorder(b.toString("utf8"), res)
                                            : send(res, 413, { ok:false, erreur:"Requete trop lourde" }));
+  }
+  if(url === "/api/sondage"){
+    return readBody(req, 4096, b => b ? createSurveyAnswer(b.toString("utf8"), res)
+                                      : send(res, 413, { ok:false, erreur:"Requete trop lourde" }));
   }
   if(url === "/api/stripe-webhook"){
     return readBody(req, MAX_SMALL, b => b ? stripeWebhook(b, req, res) : send(res, 413, { ok:false }));

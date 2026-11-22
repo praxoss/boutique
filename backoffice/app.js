@@ -111,7 +111,7 @@
 
   function persistDraft(){
     try {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ skus:SKUS, home:HOME, categories:TYPOLOGIES, universes:UNIVERSES, menu:MENU, icons:ICONS, texts:TEXTS, sizeGuides:GUIDES, savedAt:new Date().toISOString() }));
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ skus:SKUS, home:HOME, categories:TYPOLOGIES, universes:UNIVERSES, menu:MENU, icons:ICONS, texts:TEXTS, sizeGuides:GUIDES, survey:SURVEY, savedAt:new Date().toISOString() }));
       hasDraft = true;
       renderPublishNote();
       return true;
@@ -1608,10 +1608,12 @@
     document.getElementById("tab-accueil").hidden = tab!=="accueil";
     document.getElementById("tab-categories").hidden = tab!=="categories";
     document.getElementById("tab-textes").hidden = tab!=="textes";
+    document.getElementById("tab-sondage").hidden = tab!=="sondage";
     if(tab==="catalogue") renderTable();
     else if(tab==="commandes") fetchOrders();
     else if(tab==="categories"){ renderPictos(); renderUnivTab(); renderCatsTab(); renderMenuTab(); }
     else if(tab==="textes"){ renderTextsTab(); renderGuides(); }
+    else if(tab==="sondage"){ renderSurveyTab(); fetchSurveyResults(); }
     else renderHomeTab();
   }
 
@@ -2300,6 +2302,98 @@
     }
   }
 
+  /* ---------------- sondage ----------------
+     catalogue.survey : { id, active, question, ideas:[{ id, label, icon }] }.
+     Les reponses (anonymes) sont sur le serveur, par id de sondage :
+     « Nouveau sondage » change l'id, donc repart de zero (les anciennes
+     reponses restent dans le fichier du serveur). */
+  var SURVEY = {
+    id:"sondage-2026-11", active:true,
+    question:"Aide-nous à choisir les prochains articles des Implacs",
+    ideas:[
+      { id:"short-entrainement", label:"Short d'entraînement", icon:"icon-shorts" },
+      { id:"gourde", label:"Gourde", icon:"icon-gourde" },
+      { id:"casquette", label:"Casquette", icon:"icon-cap" },
+      { id:"body-bebe", label:"Body pour bébé", icon:"icon-body" }
+    ]
+  };
+  var SURVEY_ANSWERS = null;
+  function svSlug(label, taken){
+    var base = norm(label).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "idee", id = base, k = 2;
+    while(taken.indexOf(id) !== -1) id = base + "-" + (k++);
+    return id;
+  }
+  function renderSurveyTab(){
+    document.getElementById("sv-active").checked = !!SURVEY.active;
+    document.getElementById("sv-question").value = SURVEY.question || "";
+    var opts = function(cur){
+      return '<option value="">(sans pictogramme)</option>' + ICONS.map(function(ic){
+        return '<option value="'+escAttr(ic.id)+'"'+(ic.id === cur ? " selected" : "")+'>'+esc(ic.name || ic.id)+'</option>';
+      }).join("");
+    };
+    document.getElementById("svIdeas").innerHTML = SURVEY.ideas.map(function(it, i){
+      return '<div class="sv-row" data-i="'+i+'">' +
+        '<input type="text" data-sv="label" value="'+escAttr(it.label)+'" maxlength="60" aria-label="Idée '+(i+1)+'">' +
+        '<select data-sv="icon" aria-label="Pictogramme de l\'idée '+(i+1)+'">'+opts(it.icon)+'</select>' +
+        '<div class="sv-row-tools">' +
+          '<button type="button" data-sv-move="-1" aria-label="Monter"'+(i===0?" disabled":"")+'>↑</button>' +
+          '<button type="button" data-sv-move="1" aria-label="Descendre"'+(i===SURVEY.ideas.length-1?" disabled":"")+'>↓</button>' +
+          '<button type="button" data-sv-del aria-label="Supprimer">✕</button>' +
+        '</div></div>';
+    }).join("") || '<p class="home-hint">Aucune idée : ajoute-en au moins une.</p>';
+    renderSurveyResults();
+  }
+  // relit le formulaire ; l'identifiant d'une idee existante ne change pas (ses votes la suivent)
+  function collectSurvey(){
+    var rows = document.querySelectorAll("#svIdeas .sv-row"), ideas = [];
+    rows.forEach(function(row){
+      var old = SURVEY.ideas[+row.getAttribute("data-i")] || {};
+      var label = row.querySelector('[data-sv="label"]').value.trim();
+      if(!label) return;
+      ideas.push({ id:old.id || svSlug(label, ideas.map(function(x){ return x.id; }).concat(SURVEY.ideas.map(function(x){ return x.id; }))),
+                   label:label, icon:row.querySelector('[data-sv="icon"]').value || undefined });
+    });
+    SURVEY = { id:SURVEY.id, active:document.getElementById("sv-active").checked,
+               question:document.getElementById("sv-question").value.trim() || "Aide-nous à choisir les prochains articles des Implacs",
+               ideas:ideas };
+  }
+  function saveSurvey(){
+    collectSurvey();
+    if(SURVEY.active && !SURVEY.ideas.length){ toast("Ajoute au moins une idée avant d'activer le sondage"); return; }
+    if(persistDraft()){
+      document.getElementById("svSaved").textContent = "Enregistré dans le brouillon. Clique sur Publier pour que la boutique le reprenne.";
+      toast("Sondage enregistré (pense à publier)");
+      renderSurveyTab();
+    }
+  }
+  function fetchSurveyResults(){
+    document.getElementById("svSummary").textContent = "Chargement…";
+    fetch("../api/sondages", { credentials:"same-origin", cache:"no-store" })
+      .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(res){ SURVEY_ANSWERS = res.reponses || []; renderSurveyResults(); })
+      .catch(function(){ SURVEY_ANSWERS = null; document.getElementById("svSummary").textContent = "Impossible de charger les réponses."; });
+  }
+  function renderSurveyResults(){
+    if(!SURVEY_ANSWERS) return;
+    var mine = SURVEY_ANSWERS.filter(function(a){ return a.sondage === SURVEY.id; });
+    var n = mine.length;
+    document.getElementById("svSummary").textContent = n
+      ? n + " réponse" + (n > 1 ? "s" : "") + " à ce sondage (une personne peut voter pour plusieurs idées)."
+      : "Pas encore de réponse à ce sondage.";
+    var counts = {};
+    mine.forEach(function(a){ (a.idees || []).forEach(function(id){ counts[id] = (counts[id] || 0) + 1; }); });
+    var rows = SURVEY.ideas.map(function(it){ return { label:it.label, c:counts[it.id] || 0 }; })
+      .sort(function(a, b){ return b.c - a.c; });
+    document.getElementById("svResults").innerHTML = rows.map(function(r){
+      var pct = n ? Math.round(r.c / n * 100) : 0;
+      return '<div class="sv-res"><span>'+esc(r.label)+'</span><span class="sv-bar"><span style="width:'+pct+'%"></span></span><b>'+r.c+' · '+pct+' %</b></div>';
+    }).join("");
+    var others = mine.filter(function(a){ return a.autre; }).reverse();
+    document.getElementById("svOthers").innerHTML = others.length
+      ? others.map(function(a){ return '<div class="sv-other"><small>'+fmtDate(a.date.slice(0, 10))+'</small>'+esc(a.autre)+'</div>'; }).join("")
+      : '<p class="home-hint">Aucune pour l\'instant.</p>';
+  }
+
   /* ---------------- publication ---------------- */
   function renderPublishNote(){
     var el = document.getElementById("publishNote");
@@ -2333,6 +2427,7 @@
   function cataloguePayload(){
     collectHome();
     if(document.getElementById("t-promo")){ TEXTS = collectTexts(); var g = collectGuides(); if(g) GUIDES = g; }   // onglet ouvert : on prend ce qui est saisi
+    if(document.querySelector("#svIdeas .sv-row")) collectSurvey();
     var skus = SKUS.map(function(s){
       var o = JSON.parse(JSON.stringify(s));
       if(o.photoDataUrl){ o.photo = o.photoDataUrl; o.photos = undefined; }
@@ -2340,7 +2435,7 @@
       return o;
     });
     var home = JSON.parse(JSON.stringify(HOME));
-    return JSON.stringify({ skus:skus, home:home, categories:TYPOLOGIES, universes:UNIVERSES, menu:MENU, icons:ICONS, texts:TEXTS, sizeGuides:GUIDES }, null, 2);
+    return JSON.stringify({ skus:skus, home:home, categories:TYPOLOGIES, universes:UNIVERSES, menu:MENU, icons:ICONS, texts:TEXTS, sizeGuides:GUIDES, survey:SURVEY }, null, 2);
   }
 
   /* Secours : le meme contenu en fichier, a integrer a la main dans le depot
@@ -2401,6 +2496,7 @@
     if(src && Array.isArray(src.icons) && src.icons.length){ ICONS = src.icons; installIcons(ICONS); }
     if(src && src.texts && typeof src.texts === "object") TEXTS = src.texts;
     if(src && Array.isArray(src.sizeGuides)) GUIDES = src.sizeGuides;
+    if(src && src.survey && typeof src.survey === "object") SURVEY = src.survey;
   }
   var draft = readDraft();
   hasDraft = !!draft;
@@ -2515,6 +2611,50 @@
 
   document.getElementById("homeSave").addEventListener("click", saveHome);
   document.getElementById("textsSave").addEventListener("click", saveTexts);
+  document.getElementById("svSave").addEventListener("click", saveSurvey);
+  document.getElementById("svReload").addEventListener("click", fetchSurveyResults);
+  document.getElementById("svAdd").addEventListener("click", function(){
+    collectSurvey();
+    SURVEY.ideas.push({ id:"", label:"" });
+    renderSurveyTab();
+    var inputs = document.querySelectorAll('#svIdeas [data-sv="label"]');
+    if(inputs.length) inputs[inputs.length - 1].focus();
+  });
+  document.getElementById("svIdeas").addEventListener("click", function(e){
+    var row = e.target.closest(".sv-row");
+    if(!row) return;
+    var mv = e.target.closest("[data-sv-move]"), del = e.target.closest("[data-sv-del]");
+    if(!mv && !del) return;
+    collectSurvey();
+    var i = +row.getAttribute("data-i");
+    if(del){
+      if(!confirm("Retirer l'idée « " + (SURVEY.ideas[i] ? SURVEY.ideas[i].label : "") + " » ? Ses votes déjà reçus restent sur le serveur.")) return;
+      SURVEY.ideas.splice(i, 1);
+    } else {
+      var j = i + +mv.getAttribute("data-sv-move");
+      if(j < 0 || j >= SURVEY.ideas.length) return;
+      var t = SURVEY.ideas[i]; SURVEY.ideas[i] = SURVEY.ideas[j]; SURVEY.ideas[j] = t;
+    }
+    renderSurveyTab();
+  });
+  document.getElementById("svNew").addEventListener("click", function(){
+    if(!confirm("Démarrer un nouveau sondage ? Les votes repartent de zéro (les anciens restent sur le serveur) et chaque visiteur reverra l'encart.")) return;
+    collectSurvey();
+    var d = new Date();
+    SURVEY.id = "sondage-" + d.toISOString().slice(0, 10) + "-" + String(d.getHours()).padStart(2, "0") + String(d.getMinutes()).padStart(2, "0");
+    saveSurvey();
+  });
+  document.getElementById("svCsv").addEventListener("click", function(){
+    if(!SURVEY_ANSWERS){ toast("Réponses non chargées"); return; }
+    var mine = SURVEY_ANSWERS.filter(function(a){ return a.sondage === SURVEY.id; });
+    if(!mine.length){ toast("Aucune réponse à exporter"); return; }
+    var label = {}; SURVEY.ideas.forEach(function(it){ label[it.id] = it.label; });
+    var q = function(v){ v = String(v == null ? "" : v); if(/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",;\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; };
+    var rows = [["Date","Idées choisies","Autre idée"]].concat(mine.map(function(a){
+      return [a.date.slice(0,16).replace("T"," "), (a.idees || []).map(function(id){ return label[id] || id; }).join(", "), a.autre || ""];
+    }));
+    download("sondage-" + SURVEY.id + ".csv", new Blob(["\ufeff" + rows.map(function(r){ return r.map(q).join(";"); }).join("\n")], { type:"text/csv" }));
+  });
   document.getElementById("guideAdd").addEventListener("click", function(){
     var cur = collectGuides(); if(!cur) return;
     GUIDES = cur.concat([{ id:slugGuide("Nouveau guide", cur.map(function(g){ return g.id; })), name:"Nouveau guide",
