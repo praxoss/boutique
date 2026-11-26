@@ -219,6 +219,9 @@
   .text-default{background:none;border:0;padding:0;font:inherit;font-size:12px;color:var(--sub);text-decoration:underline;cursor:pointer;}
   .text-default:hover{color:var(--navy);}
   .text-where{font-size:11.5px;color:var(--sub);margin:4px 0 0;}
+  .lg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+  #tab-legal textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55;}
+  @media (max-width:640px){ .lg-grid{grid-template-columns:1fr;} }
   .sv-switch{display:flex !important;align-items:center;gap:8px;color:var(--ink) !important;font-size:14px !important;margin:6px 0 4px !important;}
   .sv-row{display:grid;grid-template-columns:minmax(0,1fr) 200px auto;gap:8px;align-items:center;margin-bottom:8px;}
   .sv-row input,.sv-row select{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid var(--line);font:inherit;font-size:14px;background:var(--bg);}
@@ -580,6 +583,7 @@
       <button class="bo-tab" data-tab="accueil" aria-selected="false" role="tab">Page d'accueil</button>
       <button class="bo-tab" data-tab="textes" aria-selected="false" role="tab">Infos produits &amp; commandes</button>
       <button class="bo-tab" data-tab="sondage" aria-selected="false" role="tab">Sondage</button>
+      <button class="bo-tab" data-tab="legal" aria-selected="false" role="tab">Mentions légales</button>
     </div>
 
     <section id="tab-catalogue">
@@ -692,6 +696,46 @@
           <button class="btn-ghost" id="homeReset">Revenir aux valeurs par defaut</button>
         </div>
         <p class="home-hint" id="homeSaved"></p>
+      </div>
+    </section>
+
+    <section id="tab-legal" hidden>
+      <div class="home-admin">
+        <div class="home-card">
+          <h2>L'association</h2>
+          <p class="home-hint">Ces informations s'insèrent dans les trois pages ci-dessous. Les pages et leurs liens (pied de page, case « J'accepte les CGV » avant le paiement) n'apparaissent dans la boutique que lorsque le nom, le siège, l'e-mail et le directeur de la publication sont remplis.</p>
+          <label for="lg-nom">Nom de l'association</label><input type="text" id="lg-nom" data-lg="nom">
+          <label for="lg-adresse">Siège social</label><input type="text" id="lg-adresse" data-lg="adresse">
+          <div class="lg-grid">
+            <div><label for="lg-rna">Numéro RNA</label><input type="text" id="lg-rna" data-lg="rna"></div>
+            <div><label for="lg-siret">Numéro SIRET</label><input type="text" id="lg-siret" data-lg="siret"></div>
+          </div>
+          <label for="lg-directeur">Directeur de la publication</label><input type="text" id="lg-directeur" data-lg="directeur">
+          <label for="lg-email">E-mail de contact</label><input type="text" id="lg-email" data-lg="email">
+          <label for="lg-tva">TVA</label><input type="text" id="lg-tva" data-lg="tva">
+          <label for="lg-retractation">Rétractation</label>
+          <select id="lg-retractation">
+            <option value="exception">Ni reprise ni échange (articles fabriqués à la commande)</option>
+            <option value="14j">14 jours après la remise des articles</option>
+          </select>
+        </div>
+        <div class="home-card">
+          <h2>Textes des pages</h2>
+          <p class="home-hint"><b>## </b>titre, <b>### </b>sous-titre, <b>- </b>élément de liste, ligne vide = nouveau paragraphe, <b>**mot**</b> en gras, <b>[texte](lien)</b> pour un lien. Les mots entre accolades (<b>{nom}</b>, <b>{adresse}</b>, <b>{email}</b>…) sont remplacés par les informations ci-dessus : garde-les tels quels. Fais relire ces textes par quelqu'un de compétent avant de les considérer comme définitifs.</p>
+          <div class="text-field-head"><label for="lg-doc-mentions">Mentions légales</label><button type="button" class="text-default" data-lg-default="mentions">Texte d'origine</button></div>
+          <textarea id="lg-doc-mentions" data-lg-doc="mentions" rows="12"></textarea>
+          <div class="text-field-head"><label for="lg-doc-cgv">Conditions générales de vente</label><button type="button" class="text-default" data-lg-default="cgv">Texte d'origine</button></div>
+          <textarea id="lg-doc-cgv" data-lg-doc="cgv" rows="16"></textarea>
+          <div class="text-field-head"><label for="lg-doc-retractation">Article « Droit de rétractation » des CGV</label><button type="button" class="text-default" data-lg-default="retractation">Texte d'origine</button></div>
+          <textarea id="lg-doc-retractation" data-lg-doc="retractation" rows="5"></textarea>
+          <div class="text-field-head"><label for="lg-doc-confidentialite">Politique de confidentialité</label><button type="button" class="text-default" data-lg-default="confidentialite">Texte d'origine</button></div>
+          <textarea id="lg-doc-confidentialite" data-lg-doc="confidentialite" rows="16"></textarea>
+        </div>
+        <div class="home-actions">
+          <button class="btn-navy" id="lgSave">Enregistrer</button>
+          <a class="btn-ghost" href="../#/mentions-legales" target="_blank" rel="noopener">Voir les pages en ligne</a>
+        </div>
+        <p class="home-hint" id="lgSaved"></p>
       </div>
     </section>
 

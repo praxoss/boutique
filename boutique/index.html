@@ -1150,6 +1150,25 @@
   /* au-dessus de la barre « Filtrer et trier » quand elle est la */
   @media (max-width:860px){ .filter-bar:not(.hide) ~ .survey,.filter-bar:not(.hide) ~ .survey-pill{bottom:calc(76px + env(safe-area-inset-bottom,0px));} }
 
+  /* Pages legales (mentions, CGV, confidentialite) */
+  .legal-page{max-width:760px;margin:0 auto;padding:28px 0 72px;color:var(--ink);line-height:1.7;font-size:15px;}
+  .legal-page h1{font-family:"Anton","Helvetica Neue",sans-serif;font-weight:400;font-size:clamp(28px,4vw,40px);color:var(--navy);text-transform:uppercase;margin:8px 0 6px;}
+  .legal-page .legal-date{color:var(--sub);font-size:13px;margin:0 0 28px;}
+  .legal-page h2{font-size:18px;color:var(--navy);margin:34px 0 10px;}
+  .legal-page h3{font-size:15px;margin:22px 0 6px;}
+  .legal-page p{margin:0 0 12px;}
+  .legal-page ul{margin:0 0 14px;padding-left:20px;}
+  .legal-page li{margin:4px 0;}
+  .legal-page a{color:var(--navy);}
+  .footer-links{max-width:1280px;margin:0 auto;padding:0 24px 22px;display:flex;flex-wrap:wrap;gap:6px 22px;font-size:12px;}
+  .footer-links[hidden]{display:none;}
+  .footer-links a{color:rgba(255,255,255,.75);text-decoration:none;}
+  .footer-links a:hover{color:#fff;text-decoration:underline;}
+  .cgv-check{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.5;color:var(--sub);margin:4px 0 12px;cursor:pointer;}
+  .cgv-check[hidden]{display:none;}
+  .cgv-check input{width:18px;height:18px;flex-shrink:0;margin-top:1px;accent-color:var(--navy);}
+  .cgv-check a{color:var(--ink);}
+
   /* Animations (vendor/motion.js, voir app.js « animations ») */
   /* appui : les boutons de choix s'enfoncent un peu sous le doigt */
   .chip,.quick-size,.quick-color,.color-thumb,.swatch,.cart-qty button{transition:transform .12s ease;}
@@ -1244,6 +1263,7 @@
   <div id="view-home" class="home" hidden></div>
   <section id="view-plp" hidden></section>
   <section id="view-pdp" hidden></section>
+  <article id="view-legal" class="legal-page" hidden></article>
 </main>
 
 <footer class="site-footer">
@@ -1269,6 +1289,11 @@
     </div>
   </div>
   <div class="footer-legal" data-text="footerLegal">© Les Implacables — commandes traitées par le bureau du club.</div>
+  <nav class="footer-links" id="legalLinks" aria-label="Informations légales" hidden>
+    <a href="#/mentions-legales">Mentions légales</a>
+    <a href="#/cgv">Conditions générales de vente</a>
+    <a href="#/confidentialite">Confidentialité</a>
+  </nav>
 </footer>
 
 <div class="scrim" id="scrim"></div>
@@ -1298,6 +1323,10 @@
       <input type="text" id="coName" placeholder="Nom complet" autocomplete="name" required>
       <input type="tel" id="coPhone" placeholder="Téléphone" autocomplete="tel" required>
       <input type="email" id="coEmail" placeholder="E-mail" autocomplete="email" required>
+      <label class="cgv-check" id="cgvCheck" hidden>
+        <input type="checkbox" id="coCgv">
+        <span>J'accepte les <a href="#/cgv" target="_blank" rel="noopener">conditions générales de vente</a><span id="cgvNoReturn"></span> et j'ai lu la <a href="#/confidentialite" target="_blank" rel="noopener">politique de confidentialité</a>.</span>
+      </label>
       <button type="submit" class="cart-cta" id="cartConfirm">Commander et payer</button>
       <p class="cart-form-hint cart-pay-hint" data-text="cartPay">Paiement sécurisé par carte sur la page Stripe, puis retrait au club house.</p>
     </form>
@@ -1370,7 +1399,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="vendor/motion.js?v=14.4.0"></script>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 
 </body>
 </html>

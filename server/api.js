@@ -247,6 +247,7 @@ function createOrder(body, res){
     lignes:lignes,
     total:Math.round(lignes.reduce((n, l) => n + l.prix * l.quantite, 0) * 100) / 100,
     retrait:"club house",
+    cgv:req.cgv === true ? new Date().toISOString() : undefined,   // date d'acceptation des CGV
     statut:STRIPE_KEY ? "attente_paiement" : "a_regler"
   };
   const list = loadOrders(); list.push(order); saveOrders(list);

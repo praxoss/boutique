@@ -2209,6 +2209,8 @@
     var phone = document.getElementById("coPhone").value.trim();
     var email = document.getElementById("coEmail").value.trim();
     if(!name || !phone || !email){ toast("Nom, téléphone et e-mail sont nécessaires"); return; }
+    var cgv = document.getElementById("coCgv");
+    if(legalReady() && !cgv.checked){ toast("Accepte les conditions générales de vente pour commander"); cgv.focus(); return; }
 
     var btn = document.getElementById("cartConfirm");
     btn.disabled = true;
@@ -2224,6 +2226,7 @@
       headers:{ "Content-Type":"application/json" },
       body:JSON.stringify({
         client:{ nom:name, telephone:phone, email:email },
+        cgv:legalReady() ? cgv.checked : undefined,
         lignes:cart.map(function(l){ return { id:l.id, couleur:l.couleur, taille:l.taille, quantite:l.qty }; })
       })
     })
@@ -2480,6 +2483,79 @@
   // sur telephone, on le reduit aussi en le faisant glisser vers le bas
   swipeToClose(surveyEl, "y", 1, function(){ closeSurvey(surveyDone() ? "" : "reduit"); });
 
+  /* ---------------- pages legales ----------------
+     catalogue.legal (onglet « Mentions légales » du backoffice) : les
+     informations de l'association et trois textes en format simple
+     ("## " titre, "### " sous-titre, "- " liste, ligne vide = paragraphe,
+     **gras**, [texte](lien)) ou les {champs} sont remplaces. Tant que le nom,
+     le siege, l'e-mail et le directeur de la publication ne sont pas
+     renseignes, ni les pages ni leurs liens ne sont proposes. */
+  var LEGAL = null;
+  var LEGAL_PAGES = {
+    "mentions-legales": { doc:"mentions", title:"Mentions légales" },
+    "cgv":              { doc:"cgv", title:"Conditions générales de vente" },
+    "confidentialite":  { doc:"confidentialite", title:"Politique de confidentialité" }
+  };
+  function legalReady(){
+    return !!(LEGAL && LEGAL.docs && ["nom", "adresse", "email", "directeur"].every(function(k){ return String(LEGAL[k] || "").trim(); }));
+  }
+  function legalFill(text){
+    var f = { site:"boutique.implacables.fr", retractation:(LEGAL.docs && LEGAL.docs.retractation) || "" };
+    ["nom", "adresse", "rna", "siret", "directeur", "email", "tva"].forEach(function(k){ f[k] = String(LEGAL[k] || "").trim() || "—"; });
+    // deux passes : le texte de retractation contient lui-meme des {champs}
+    for(var n = 0; n < 2; n++) text = String(text || "").replace(/\{(\w+)\}/g, function(m, k){ return f.hasOwnProperty(k) ? f[k] : m; });
+    return text;
+  }
+  function mdInline(s){
+    return esc(s)
+      .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+      .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function(m, t, u){
+        u = u.replace(/&amp;/g, "&");
+        if(!/^(https:\/\/|mailto:|#\/)[^"'<>\s]+$/.test(u)) return t;
+        var ext = /^https:/.test(u);
+        return '<a href="'+esc(u)+'"'+(ext ? ' target="_blank" rel="noopener"' : '')+'>'+t+'</a>';
+      });
+  }
+  function mdBlocks(md){
+    return String(md || "").replace(/\r/g, "").split(/\n\s*\n/).map(function(block){
+      var lines = block.split("\n").filter(function(l){ return l.trim(); });
+      if(!lines.length) return "";
+      var out = "", list = [], para = [];
+      function flush(){ if(list.length){ out += "<ul>" + list.map(function(l){ return "<li>" + mdInline(l) + "</li>"; }).join("") + "</ul>"; list = []; } }
+      function flushP(){ if(para.length){ out += "<p>" + para.map(mdInline).join("<br>") + "</p>"; para = []; } }
+      lines.forEach(function(l){
+        var t = l.trim();
+        if(/^### /.test(t)){ flushP(); flush(); out += "<h3>" + mdInline(t.slice(4)) + "</h3>"; }
+        else if(/^## /.test(t)){ flushP(); flush(); out += "<h2>" + mdInline(t.slice(3)) + "</h2>"; }
+        else if(/^- /.test(t)){ flushP(); list.push(t.slice(2)); }
+        else { flush(); para.push(t); }
+      });
+      flushP(); flush();
+      return out;
+    }).join("");
+  }
+  function renderLegal(slug){
+    var page = LEGAL_PAGES[slug], el = document.getElementById("view-legal");
+    if(!page || !legalReady() || !LEGAL.docs[page.doc]){
+      el.innerHTML = '<p class="legal-date">Cette page n\'est pas encore disponible.</p><p><a href="#/">Retour à la boutique</a></p>';
+      return;
+    }
+    el.innerHTML =
+      '<nav class="breadcrumb"><a href="#/">Accueil</a> / '+esc(page.title)+'</nav>' +
+      '<h1>'+esc(page.title)+'</h1>' +
+      (LEGAL.updated ? '<p class="legal-date">Dernière mise à jour : '+esc(LEGAL.updated)+'</p>' : '') +
+      mdBlocks(legalFill(LEGAL.docs[page.doc]));
+    document.title = page.title + " · Boutique Implacables";
+  }
+  function applyLegal(){
+    var ready = legalReady();
+    document.getElementById("legalLinks").hidden = !ready;
+    document.getElementById("cgvCheck").hidden = !ready;
+    // rappel avant le paiement quand les articles ne sont ni repris ni echanges
+    document.getElementById("cgvNoReturn").textContent =
+      ready && LEGAL.retractation !== "14j" ? ", dont l'absence de reprise et d'échange des articles fabriqués à la commande," : "";
+  }
+
   /* ---------------- router ---------------- */
   function route(){
     var hash = location.hash || "#/";
@@ -2491,6 +2567,7 @@
       return;
     }
     var m = hash.match(/^#\/produit\/(.+)$/);
+    var lg = hash.match(/^#\/(mentions-legales|cgv|confidentialite)$/);
     var sm = hash.match(/^#\/recherche\/(.*)$/);
     var isShop = /^#\/boutique/.test(hash) || !!sm;
     if(sm){
@@ -2511,11 +2588,17 @@
     if(SURVEY) syncSurveyPill();
     // la barre de filtres n'a de sens que sur la grille
     filterBar.classList.toggle("hide", !isShop);
-    document.querySelector("main").classList.toggle("home-mode", !m && !isShop);
+    document.querySelector("main").classList.toggle("home-mode", !m && !isShop && !lg);
     document.getElementById("view-home").hidden = true;
     document.getElementById("view-plp").hidden = true;
     document.getElementById("view-pdp").hidden = true;
-    if(m){
+    document.getElementById("view-legal").hidden = true;
+    if(!lg) document.title = "Boutique Implacables";
+    if(lg){
+      document.getElementById("view-legal").hidden = false;
+      renderLegal(lg[1]);
+      window.scrollTo(0, 0);
+    } else if(m){
       document.getElementById("view-pdp").hidden = false;
       renderPDP(m[1]);
     } else if(isShop){
@@ -2586,6 +2669,8 @@
       if(data.texts && typeof data.texts === "object") TEXTS = data.texts;
       if(Array.isArray(data.sizeGuides)) GUIDES = data.sizeGuides;
       if(data.survey && typeof data.survey === "object") SURVEY = data.survey;
+      if(data.legal && typeof data.legal === "object") LEGAL = data.legal;
+      applyLegal();
       applyTexts();
     })
     .catch(function(){ /* catalogue injoignable : liste de secours */ })
